@@ -1,4 +1,3 @@
-import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 function applyNoCacheHeaders(response: NextResponse): NextResponse {
@@ -12,6 +11,8 @@ function applyNoCacheHeaders(response: NextResponse): NextResponse {
 }
 
 export async function updateSession(request: NextRequest) {
+  // Login & auth redirects temporarily commented out for manual feature testing
+  /*
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -86,4 +87,6 @@ export async function updateSession(request: NextRequest) {
   }
 
   return supabaseResponse;
+  */
+  return applyNoCacheHeaders(NextResponse.next({ request }));
 }

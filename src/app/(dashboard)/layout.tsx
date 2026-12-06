@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
-import { isSupabaseConfigured } from "@/lib/supabase/server";
-import { verifyAdminSession } from "@/lib/auth/admin-check";
+// import { redirect } from "next/navigation";
+// import { isSupabaseConfigured } from "@/lib/supabase/server";
+// import { verifyAdminSession } from "@/lib/auth/admin-check";
 import { AppShell } from "@/components/layout/AppShell";
 
 export default async function DashboardLayout({
@@ -8,9 +8,11 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  let adminEmail = "setup@warsitraders.in";
-  let adminRole = "owner";
+  const adminEmail = "setup@warsitraders.in";
+  const adminRole = "owner";
 
+  // Login gate temporarily commented out for manual feature testing
+  /*
   if (isSupabaseConfigured()) {
     const session = await verifyAdminSession();
 
@@ -25,6 +27,7 @@ export default async function DashboardLayout({
     adminEmail = session.email;
     adminRole = session.role;
   }
+  */
 
   return (
     <AppShell

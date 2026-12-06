@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, ShieldCheck, X } from "lucide-react";
+import { ShieldCheck, X } from "lucide-react";
 import { SIDEBAR_NAV_ITEMS } from "./nav-config";
 import { cn } from "@/lib/utils";
-import { logoutAction } from "@/app/login/actions";
+// import { logoutAction } from "@/app/login/actions";
 
 interface SidebarDrawerProps {
   open: boolean;
@@ -79,7 +79,8 @@ export function SidebarDrawer({
         })}
       </nav>
 
-      {/* Logout */}
+      {/* Logout (temporarily commented out for manual testing) */}
+      {/*
       <div className="border-t border-white/15 p-3 pb-safe">
         <form action={logoutAction}>
           <button
@@ -91,6 +92,7 @@ export function SidebarDrawer({
           </button>
         </form>
       </div>
+      */}
     </div>
   );
 

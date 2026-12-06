@@ -29,36 +29,47 @@ export default async function DashboardPage() {
     const supabase = await createClient();
     const today = new Date().toISOString().slice(0, 10);
 
-    const [purchasesRes, salesRes, paymentsRes, batchesRes, rateRes] =
-      await Promise.all([
-        supabase
-          .from("purchases")
-          .select("grand_total, due_amount")
-          .eq("purchase_date", today)
-          .is("deleted_at", null),
-        supabase
-          .from("sales")
-          .select("total_sale_amount, due_amount")
-          .eq("sale_date", today)
-          .is("deleted_at", null),
-        supabase
-          .from("payments")
-          .select("amount, party_type")
-          .eq("payment_date", today)
-          .eq("party_type", "customer")
-          .eq("is_reversed", false),
-        supabase
-          .from("inventory_batches")
-          .select("remaining_quantity_kg")
-          .gt("remaining_quantity_kg", 0),
-        supabase
-          .from("daily_rates")
-          .select("purchase_rate_per_kg")
-          .lte("rate_date", today)
-          .order("rate_date", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
+    const [
+      purchasesRes,
+      salesRes,
+      allDueSalesRes,
+      paymentsRes,
+      batchesRes,
+      rateRes,
+    ] = await Promise.all([
+      supabase
+        .from("purchases")
+        .select("grand_total, due_amount")
+        .eq("purchase_date", today)
+        .is("deleted_at", null),
+      supabase
+        .from("sales")
+        .select("total_sale_amount, due_amount")
+        .eq("sale_date", today)
+        .is("deleted_at", null),
+      supabase
+        .from("sales")
+        .select("due_amount")
+        .is("deleted_at", null)
+        .gt("due_amount", 0),
+      supabase
+        .from("payments")
+        .select("amount, party_type")
+        .eq("payment_date", today)
+        .eq("party_type", "customer")
+        .eq("is_reversed", false),
+      supabase
+        .from("inventory_batches")
+        .select("remaining_quantity_kg")
+        .gt("remaining_quantity_kg", 0),
+      supabase
+        .from("daily_rates")
+        .select("purchase_rate_per_kg")
+        .lte("rate_date", today)
+        .order("rate_date", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
     todayPurchase = (purchasesRes.data ?? []).reduce(
       (sum, row) => sum + Number(row.grand_total ?? 0),
@@ -72,7 +83,7 @@ export default async function DashboardPage() {
       (sum, row) => sum + Number(row.amount ?? 0),
       0
     );
-    totalOutstanding = (salesRes.data ?? []).reduce(
+    totalOutstanding = (allDueSalesRes.data ?? []).reduce(
       (sum, row) => sum + Number(row.due_amount ?? 0),
       0
     );
@@ -182,7 +193,7 @@ export default async function DashboardPage() {
           <CardContent className="p-3.5 sm:p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-stone-500">
-                Today&apos;s Due
+                Total Due (Receivable)
               </span>
               <Clock className="h-4 w-4 text-[#DC2626]" />
             </div>

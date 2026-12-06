@@ -10,10 +10,13 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  Sparkles,
+  UserPlus,
 } from "lucide-react";
 import {
   loginAction,
   forgotPasswordAction,
+  quickSignupAction,
   type AuthActionState,
 } from "./actions";
 import { Button } from "@/components/ui/button";
@@ -23,11 +26,35 @@ import { Card, CardContent } from "@/components/ui/card";
 const initialState: AuthActionState = {};
 const REMEMBER_EMAIL_KEY = "warsi_traders_remember_email";
 
+function generateStrongPassword(): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghjkmnpqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "@#$%&*!";
+  const all = upper + lower + digits + symbols;
+  const pick = (chars: string) =>
+    chars[Math.floor(Math.random() * chars.length)];
+
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  for (let i = 0; i < 8; i++) {
+    chars.push(pick(all));
+  }
+  return chars.sort(() => Math.random() - 0.5).join("");
+}
+
+function generateRandomEmail(): string {
+  const suffix = Math.random().toString(36).slice(2, 7);
+  return `admin.${suffix}@warsitraders.in`;
+}
+
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [email, setEmail] = useState("");
+  const [quickEmail, setQuickEmail] = useState("");
+  const [quickPassword, setQuickPassword] = useState("");
+  const [showQuickPassword, setShowQuickPassword] = useState(true);
 
   const [loginState, loginFormAction, loginPending] = useActionState(
     loginAction,
@@ -35,6 +62,10 @@ export default function LoginPage() {
   );
   const [resetState, resetFormAction, resetPending] = useActionState(
     forgotPasswordAction,
+    initialState
+  );
+  const [quickState, quickFormAction, quickPending] = useActionState(
+    quickSignupAction,
     initialState
   );
 
@@ -59,7 +90,11 @@ export default function LoginPage() {
     }
   };
 
-  const activeState = forgotMode ? resetState : loginState;
+  const activeState = forgotMode
+    ? quickState.error || quickState.success
+      ? quickState
+      : resetState
+    : loginState;
 
   return (
     <div className="flex min-h-dvh flex-col justify-between bg-[#F7F5F2] px-4 py-8 pt-safe pb-safe sm:items-center sm:justify-center">
@@ -208,52 +243,176 @@ export default function LoginPage() {
                 </Button>
               </form>
             ) : (
-              <form
-                key="reset-form"
-                action={resetFormAction}
-                className="space-y-4"
-              >
-                <p className="text-sm text-stone-600">
-                  Enter your registered admin email to receive a password reset
-                  link.
-                </p>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="reset-email"
-                    className="block text-sm font-semibold text-stone-700"
-                  >
-                    Admin Email
-                  </label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-                    <Input
-                      id="reset-email"
-                      name="email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      inputMode="email"
-                      placeholder="admin@warsitraders.in"
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-
-                <Button
-                  type="submit"
-                  size="lg"
-                  className="w-full"
-                  disabled={resetPending}
+              <div className="space-y-6">
+                <form
+                  key="reset-form"
+                  action={resetFormAction}
+                  className="space-y-4"
                 >
-                  {resetPending ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Sending link...
-                    </>
-                  ) : (
-                    "Send Reset Link"
-                  )}
-                </Button>
+                  <p className="text-sm text-stone-600">
+                    Enter your registered admin email to receive a password reset
+                    link.
+                  </p>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="reset-email"
+                      className="block text-sm font-semibold text-stone-700"
+                    >
+                      Admin Email
+                    </label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                      <Input
+                        id="reset-email"
+                        name="email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        inputMode="email"
+                        placeholder="admin@warsitraders.in"
+                        className="pl-10"
+                      />
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={resetPending}
+                  >
+                    {resetPending ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Sending link...
+                      </>
+                    ) : (
+                      "Send Reset Link"
+                    )}
+                  </Button>
+                </form>
+
+                {/* Temporary Quick Signup (No Mail Service Required) */}
+                <div className="border-t border-stone-200 pt-5">
+                  <div className="mb-3 flex items-center gap-2">
+                    <UserPlus className="h-4 w-4 text-[#790D26]" />
+                    <h3 className="text-sm font-bold text-stone-900">
+                      Quick Admin Signup (No Mail Service)
+                    </h3>
+                  </div>
+                  <p className="mb-3 text-xs text-stone-500">
+                    No SMTP configured? Enter any email and generate a password
+                    to create an admin account and access the dashboard directly.
+                  </p>
+
+                  <form
+                    key="quick-signup-form"
+                    action={quickFormAction}
+                    className="space-y-3.5"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label
+                          htmlFor="quick-email"
+                          className="block text-sm font-semibold text-stone-700"
+                        >
+                          Email
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setQuickEmail(generateRandomEmail())}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#790D26] hover:underline"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          Random Email
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                        <Input
+                          id="quick-email"
+                          name="email"
+                          type="email"
+                          required
+                          inputMode="email"
+                          value={quickEmail}
+                          onChange={(e) => setQuickEmail(e.target.value)}
+                          placeholder="any-email@example.com"
+                          className="pl-10"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label
+                          htmlFor="quick-password"
+                          className="block text-sm font-semibold text-stone-700"
+                        >
+                          Password
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuickPassword(generateStrongPassword());
+                            setShowQuickPassword(true);
+                          }}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#790D26] hover:underline"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          Generate Password
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                        <Input
+                          id="quick-password"
+                          name="password"
+                          type={showQuickPassword ? "text" : "password"}
+                          required
+                          minLength={8}
+                          value={quickPassword}
+                          onChange={(e) => setQuickPassword(e.target.value)}
+                          placeholder="Min 8 characters"
+                          className="pl-10 pr-12"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowQuickPassword((prev) => !prev)
+                          }
+                          className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100"
+                          aria-label={
+                            showQuickPassword ? "Hide password" : "Show password"
+                          }
+                        >
+                          {showQuickPassword ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="submit"
+                      size="lg"
+                      variant="outline"
+                      className="w-full border-[#790D26] text-[#790D26] hover:bg-[#790D26]/5"
+                      disabled={quickPending}
+                    >
+                      {quickPending ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Creating account...
+                        </>
+                      ) : (
+                        "Create Account & Open Dashboard"
+                      )}
+                    </Button>
+                  </form>
+                </div>
 
                 <div className="pt-1 text-center">
                   <button
@@ -264,7 +423,7 @@ export default function LoginPage() {
                     Back to Sign In
                   </button>
                 </div>
-              </form>
+              </div>
             )}
           </CardContent>
         </Card>
