@@ -1,9 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { verifyAdminSession } from "@/lib/auth/admin-check";
+import {
+  checkRateLimit,
+  clearRateLimit,
+  recordFailedAttempt,
+} from "@/lib/auth/rate-limit";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Please enter a valid admin email address."),
@@ -19,6 +26,12 @@ export interface AuthActionState {
   success?: string;
 }
 
+async function getRateLimitKey(prefix: string, email: string): Promise<string> {
+  const hdrs = await headers();
+  const forwarded = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  return `${prefix}:${email.toLowerCase()}:${forwarded}`;
+}
+
 export async function loginAction(
   _prevState: AuthActionState,
   formData: FormData
@@ -26,7 +39,7 @@ export async function loginAction(
   if (!isSupabaseConfigured()) {
     return {
       error:
-        "Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local.",
+        "Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.",
     };
   }
 
@@ -39,32 +52,55 @@ export async function loginAction(
     return { error: parsed.error.issues[0]?.message ?? "Invalid credentials." };
   }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: parsed.data.email,
-    password: parsed.data.password,
-  });
+  const normalizedEmail = parsed.data.email.toLowerCase();
+  const rateKey = await getRateLimitKey("login", normalizedEmail);
+  const limitCheck = checkRateLimit(rateKey);
 
-  if (error || !data.user) {
-    return { error: error?.message ?? "Invalid email or password." };
-  }
-
-  // Verify user is an active admin in public.admins
-  const { data: adminRecord, error: adminError } = await supabase
-    .from("admins")
-    .select("id, is_active, deleted_at")
-    .eq("user_id", data.user.id)
-    .maybeSingle();
-
-  if (adminError || !adminRecord || !adminRecord.is_active || adminRecord.deleted_at) {
-    await supabase.auth.signOut();
+  if (!limitCheck.allowed) {
+    const mins = Math.max(1, Math.ceil((limitCheck.retryAfterSeconds ?? 60) / 60));
     return {
-      error:
-        "Access denied. Your account is not registered as an active Warsi Traders admin.",
+      error: `Too many failed login attempts. Please try again in ${mins} minute(s).`,
     };
   }
 
+  let mustChange = false;
+
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password: parsed.data.password,
+    });
+
+    if (error || !data.user) {
+      recordFailedAttempt(rateKey);
+      return { error: "Invalid email or password." };
+    }
+
+    const adminSession = await verifyAdminSession();
+    if (!adminSession) {
+      await supabase.auth.signOut();
+      recordFailedAttempt(rateKey);
+      return {
+        error:
+          "Access denied. Your account is not registered as an active Warsi Traders administrator.",
+      };
+    }
+
+    mustChange = adminSession.mustChangePassword;
+  } catch {
+    return {
+      error: "Unable to connect to authentication service. Please try again.",
+    };
+  }
+
+  clearRateLimit(rateKey);
   revalidatePath("/", "layout");
+
+  if (mustChange) {
+    redirect("/change-password");
+  }
+
   redirect("/dashboard");
 }
 
@@ -74,7 +110,7 @@ export async function forgotPasswordAction(
 ): Promise<AuthActionState> {
   if (!isSupabaseConfigured()) {
     return {
-      error: "Supabase is not configured yet. Please set up .env.local first.",
+      error: "Supabase is not configured yet. Please set up .env first.",
     };
   }
 
@@ -86,20 +122,38 @@ export async function forgotPasswordAction(
     return { error: parsed.error.issues[0]?.message ?? "Invalid email." };
   }
 
+  const normalizedEmail = parsed.data.email.toLowerCase();
+  const rateKey = await getRateLimitKey("reset", normalizedEmail);
+  const limitCheck = checkRateLimit(rateKey);
+  if (!limitCheck.allowed) {
+    return {
+      error: "Too many password reset requests. Please wait before trying again.",
+    };
+  }
+  recordFailedAttempt(rateKey);
+
   const supabase = await createClient();
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
-  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${appUrl}/login`,
+  const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+    redirectTo: `${appUrl}/change-password`,
   });
 
   if (error) {
+    const msg = error.message.toLowerCase();
+    if (msg.includes("smtp") || msg.includes("email") || msg.includes("mail") || error.status === 500) {
+      return {
+        error:
+          "Password reset email could not be sent because custom SMTP is not configured in Supabase (Authentication → Email → SMTP Settings). Configure SMTP in Supabase Dashboard to enable email delivery.",
+      };
+    }
     return { error: error.message };
   }
 
+  // Never reveal whether an arbitrary email address has an account
   return {
     success:
-      "Password reset link sent if an account exists for that email address.",
+      "If an administrator account is registered for that email, a password reset link has been sent.",
   };
 }
 

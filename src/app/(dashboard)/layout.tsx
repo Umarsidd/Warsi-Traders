@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/server";
+import { verifyAdminSession } from "@/lib/auth/admin-check";
 import { AppShell } from "@/components/layout/AppShell";
 
 export default async function DashboardLayout({
@@ -11,27 +12,18 @@ export default async function DashboardLayout({
   let adminRole = "owner";
 
   if (isSupabaseConfigured()) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const session = await verifyAdminSession();
 
-    if (!user) {
+    if (!session) {
       redirect("/login");
     }
 
-    const { data: admin } = await supabase
-      .from("admins")
-      .select("email, role, is_active, deleted_at")
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    if (!admin || !admin.is_active || admin.deleted_at) {
-      redirect("/login");
+    if (session.mustChangePassword) {
+      redirect("/change-password");
     }
 
-    adminEmail = admin.email;
-    adminRole = admin.role;
+    adminEmail = session.email;
+    adminRole = session.role;
   }
 
   return (

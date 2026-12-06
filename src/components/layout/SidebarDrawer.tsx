@@ -25,18 +25,20 @@ export function SidebarDrawer({
   const navContent = (
     <div className="flex h-full flex-col bg-[#790D26] text-white">
       {/* Brand + Admin Header */}
-      <div className="flex items-center justify-between border-b border-white/15 px-4 py-4 pt-safe">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center justify-between gap-2 border-b border-white/15 px-4 py-4 pt-safe">
+        <div className="flex flex-1 items-center gap-3 min-w-0">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FFF9F1] text-sm font-extrabold text-[#790D26]">
             WT
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold text-white">
               Warsi Traders
             </p>
-            <p className="flex items-center gap-1 truncate text-xs text-white/75 capitalize">
+            <p className="flex min-w-0 items-center gap-1 text-xs text-white/75">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#FFF9F1]" />
-              {adminRole} • {adminEmail}
+              <span className="truncate">
+                <span className="capitalize">{adminRole}</span> • {adminEmail}
+              </span>
             </p>
           </div>
         </div>

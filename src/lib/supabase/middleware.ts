@@ -1,11 +1,20 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+function applyNoCacheHeaders(response: NextResponse): NextResponse {
+  response.headers.set(
+    "Cache-Control",
+    "no-store, no-cache, must-revalidate, private"
+  );
+  response.headers.set("Pragma", "no-cache");
+  response.headers.set("Expires", "0");
+  return response;
+}
+
 export async function updateSession(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  // If Supabase is not configured yet, allow /login and /settings setup view without crashing
   if (!url || !anonKey || url.includes("your-project-id")) {
     return NextResponse.next({ request });
   }
@@ -36,21 +45,44 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
+  const isServerAction =
+    request.method === "POST" && request.headers.has("next-action");
   const isPublicRoute =
     pathname.startsWith("/login") ||
     pathname.startsWith("/manifest.json") ||
     pathname.startsWith("/icons/");
 
+  // Never intercept Next.js Server Action POSTs with a 307 redirect,
+  // or fetchServerAction will receive HTML from the target route and fail.
+  if (isServerAction) {
+    return applyNoCacheHeaders(supabaseResponse);
+  }
+
   if (!user && !isPublicRoute) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
-    return NextResponse.redirect(loginUrl);
+    return applyNoCacheHeaders(NextResponse.redirect(loginUrl));
   }
 
-  if (user && pathname === "/login") {
-    const dashboardUrl = request.nextUrl.clone();
-    dashboardUrl.pathname = "/dashboard";
-    return NextResponse.redirect(dashboardUrl);
+  if (user) {
+    const mustChangePassword =
+      user.user_metadata?.must_change_password === true;
+
+    if (mustChangePassword && !pathname.startsWith("/change-password")) {
+      const changeUrl = request.nextUrl.clone();
+      changeUrl.pathname = "/change-password";
+      return applyNoCacheHeaders(NextResponse.redirect(changeUrl));
+    }
+
+    if (!mustChangePassword && pathname === "/login") {
+      const dashboardUrl = request.nextUrl.clone();
+      dashboardUrl.pathname = "/dashboard";
+      return applyNoCacheHeaders(NextResponse.redirect(dashboardUrl));
+    }
+  }
+
+  if (!isPublicRoute) {
+    applyNoCacheHeaders(supabaseResponse);
   }
 
   return supabaseResponse;
