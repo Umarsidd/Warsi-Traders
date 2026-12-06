@@ -1,0 +1,18 @@
+{
+  "name": "Warsi Traders — Chicken Trading ERP",
+  "short_name": "Warsi Traders",
+  "description": "Mobile-first Chicken Trading ERP for purchases, sales, inventory, ledgers, and Profit & Loss.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F7F5F2",
+  "theme_color": "#790D26",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

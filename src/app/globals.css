@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+  --color-burgundy: #790D26;
+  --color-burgundy-dark: #5E0A1D;
+  --color-burgundy-light: #9A1B38;
+  --color-cream: #FFF9F1;
+  --color-canvas: #F7F5F2;
+  --color-success: #15803D;
+  --color-danger: #DC2626;
+  --color-warning: #D97706;
+  --color-charcoal: #1C1917;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #F7F5F2;
+    color: #1C1917;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Ensure numeric inputs and financial tables align cleanly */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* iOS safe-area support for fixed bottom nav and top headers */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
