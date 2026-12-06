@@ -16,7 +16,7 @@ export function MobileBottomNav({ onMoreOpen }: MobileBottomNavProps) {
   return (
     <nav
       aria-label="Mobile bottom navigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur-md pb-safe lg:hidden"
+      className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-[#E5E7EB] bg-white/95 backdrop-blur-md pb-safe lg:hidden"
     >
       <div className="grid grid-cols-5">
         {BOTTOM_NAV_ITEMS.map((item) => {

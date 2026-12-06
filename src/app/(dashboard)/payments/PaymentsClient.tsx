@@ -1,14 +1,26 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { CreditCard, Plus, RotateCcw, X } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { CreditCard, Plus, Printer, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SearchBar } from "@/components/ui/SearchBar";
+import { FilterPanel } from "@/components/ui/FilterPanel";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+import { Pagination } from "@/components/ui/Pagination";
+import {
+  ToastNotification,
+  type ToastMessage,
+} from "@/components/ui/ToastNotification";
+import { PrintDocumentModal } from "@/components/print/PrintDocumentModal";
+import { PaymentReceiptDocument } from "@/components/print/DocumentTemplates";
 import { formatDateIN, formatINR } from "@/lib/utils";
-import type { Customer, Payment, Supplier } from "@/types/database";
+import type { BusinessSettings, Customer, Payment, Supplier } from "@/types/database";
 import { recordPaymentAction, reversePaymentAction } from "./actions";
 
 export interface PaymentWithParty extends Payment {
@@ -20,18 +32,45 @@ interface PaymentsClientProps {
   customers: Customer[];
   suppliers: Supplier[];
   today: string;
+  settings: Partial<BusinessSettings> | null;
 }
+
+const PAGE_SIZE = 15;
 
 export function PaymentsClient({
   payments,
   customers,
   suppliers,
   today,
+  settings,
 }: PaymentsClientProps) {
   const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState("");
+  const [partyFilter, setPartyFilter] = useState<"all" | "customer" | "supplier">("all");
+  const [page, setPage] = useState(1);
   const [partyType, setPartyType] = useState<"customer" | "supplier">("customer");
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [reversing, setReversing] = useState<PaymentWithParty | null>(null);
+  const [reversalReason, setReversalReason] = useState("");
+  const [printingPayment, setPrintingPayment] = useState<PaymentWithParty | null>(null);
+  const [feedback, setFeedback] = useState<ToastMessage | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return payments.filter((p) => {
+      if (partyFilter !== "all" && p.party_type !== partyFilter) return false;
+      if (!q) return true;
+      return (
+        p.payment_number.toLowerCase().includes(q) ||
+        p.party_name.toLowerCase().includes(q) ||
+        (p.reference_number ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [payments, search, partyFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   function handleSubmit(formData: FormData) {
     setFeedback(null);
@@ -46,47 +85,39 @@ export function PaymentsClient({
     });
   }
 
-  function handleReverse(p: PaymentWithParty) {
-    const reason = window.prompt(`Reason for reversing ${p.payment_number}:`);
-    if (!reason) return;
+  function handleConfirmReverse(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reversing) return;
+    const target = reversing;
     startTransition(async () => {
-      const res = await reversePaymentAction(p.id, reason);
+      const res = await reversePaymentAction(target.id, reversalReason);
       setFeedback(
         res.ok
           ? { type: "ok", text: res.message ?? "Reversed." }
           : { type: "err", text: res.error ?? "Failed to reverse payment." }
       );
+      if (res.ok) {
+        setReversing(null);
+        setReversalReason("");
+      }
     });
   }
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-extrabold tracking-tight text-stone-900 sm:text-2xl">
-            Payments &amp; Collections
-          </h2>
-          <p className="text-xs text-stone-500 sm:text-sm">
-            Record customer receipts &amp; supplier payouts; auto-allocates FIFO to open dues
-          </p>
-        </div>
-        <Button onClick={() => setShowForm((v) => !v)}>
-          <Plus className="h-4 w-4" />
-          Record Payment
-        </Button>
-      </div>
+      <PageHeader
+        title="Payments & Collections"
+        subtitle="Record customer receipts & supplier payouts; auto-allocates FIFO to open dues"
+        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Payments" }]}
+        actions={
+          <Button onClick={() => setShowForm((v) => !v)}>
+            <Plus className="h-4 w-4" />
+            Record Payment
+          </Button>
+        }
+      />
 
-      {feedback && (
-        <div
-          className={`rounded-xl border px-4 py-3 text-sm font-medium ${
-            feedback.type === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-red-200 bg-red-50 text-red-800"
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
+      <ToastNotification toast={feedback} onDismiss={() => setFeedback(null)} />
 
       {showForm && (
         <Card className="border-[#790D26]/25">
@@ -104,7 +135,7 @@ export function PaymentsClient({
           <CardContent>
             <form action={handleSubmit} className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">
+                <label className="text-xs font-semibold text-[#6B7280]">
                   Party Type *
                 </label>
                 <Select
@@ -119,7 +150,7 @@ export function PaymentsClient({
                 </Select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">
+                <label className="text-xs font-semibold text-[#6B7280]">
                   {partyType === "customer" ? "Customer *" : "Supplier *"}
                 </label>
                 <Select name="party_id" required defaultValue="">
@@ -140,11 +171,11 @@ export function PaymentsClient({
                 </Select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">Date *</label>
+                <label className="text-xs font-semibold text-[#6B7280]">Date *</label>
                 <Input name="payment_date" type="date" required defaultValue={today} />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">
+                <label className="text-xs font-semibold text-[#6B7280]">
                   Amount (₹) *
                 </label>
                 <Input
@@ -152,12 +183,13 @@ export function PaymentsClient({
                   type="number"
                   step="0.01"
                   min="0.01"
+                  inputMode="decimal"
                   required
                   placeholder="e.g. 5000"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">Mode *</label>
+                <label className="text-xs font-semibold text-[#6B7280]">Mode *</label>
                 <Select name="payment_mode" defaultValue="cash">
                   <option value="cash">Cash</option>
                   <option value="upi">UPI</option>
@@ -166,16 +198,26 @@ export function PaymentsClient({
                 </Select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">
+                <label className="text-xs font-semibold text-[#6B7280]">
                   Reference / UTR #
                 </label>
                 <Input name="reference_number" placeholder="Optional UTR / ref" />
               </div>
-              <div className="space-y-1 sm:col-span-2">
-                <label className="text-xs font-semibold text-stone-600">Notes</label>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#6B7280]">
+                  Payment Proof (JPG, PNG, PDF — max 5 MB)
+                </label>
+                <Input
+                  name="proof_file"
+                  type="file"
+                  accept="image/jpeg,image/png,application/pdf"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#6B7280]">Notes</label>
                 <Input name="notes" placeholder="Optional notes" />
               </div>
-              <div className="sm:col-span-2 flex justify-end gap-2">
+              <div className="flex justify-end gap-2 sm:col-span-2">
                 <Button type="button" variant="outline" onClick={() => setShowForm(false)}>
                   Cancel
                 </Button>
@@ -188,20 +230,46 @@ export function PaymentsClient({
         </Card>
       )}
 
-      {payments.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-            <CreditCard className="h-8 w-8 text-stone-300" />
-            <p className="text-sm font-semibold text-stone-600">No payments recorded yet</p>
-          </CardContent>
-        </Card>
+      <FilterPanel>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <SearchBar
+            value={search}
+            onChange={(val) => {
+              setSearch(val);
+              setPage(1);
+            }}
+            placeholder="Search payment #, party, or UTR..."
+            className="sm:col-span-2"
+          />
+          <Select
+            value={partyFilter}
+            onChange={(e) => {
+              setPartyFilter(
+                e.target.value as "all" | "customer" | "supplier"
+              );
+              setPage(1);
+            }}
+          >
+            <option value="all">All Parties</option>
+            <option value="customer">Customer Collections</option>
+            <option value="supplier">Supplier Payouts</option>
+          </Select>
+        </div>
+      </FilterPanel>
+
+      {paged.length === 0 ? (
+        <EmptyState
+          icon={CreditCard}
+          title="No payments found"
+          description="Record a collection or payout, or clear your filters."
+        />
       ) : (
         <div className="space-y-3">
-          {payments.map((p) => (
+          {paged.map((p) => (
             <Card key={p.id} className={p.is_reversed ? "opacity-60" : ""}>
-              <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold text-[#790D26]">
                       {p.payment_number}
                     </span>
@@ -211,31 +279,45 @@ export function PaymentsClient({
                     <Badge variant="default">{p.payment_mode}</Badge>
                     {p.is_reversed && <Badge variant="danger">Reversed</Badge>}
                   </div>
-                  <p className="text-sm font-bold text-stone-900">{p.party_name}</p>
-                  <p className="text-xs text-stone-500">
+                  <p className="text-sm font-bold text-[#202124]">{p.party_name}</p>
+                  <p className="text-xs text-[#6B7280]">
                     {formatDateIN(p.payment_date)}
                     {p.reference_number ? ` • Ref: ${p.reference_number}` : ""}
                     {p.reversal_reason ? ` • Reversed: ${p.reversal_reason}` : ""}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                   <p
                     className={`text-base font-extrabold tabular-nums ${
-                      p.party_type === "customer" ? "text-[#15803D]" : "text-stone-900"
+                      p.party_type === "customer" ? "text-[#15803D]" : "text-[#202124]"
                     }`}
                   >
                     {formatINR(p.amount)}
                   </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setPrintingPayment(p)}
+                    aria-label={`Print ${p.payment_number}`}
+                    title="Print Payment Receipt"
+                  >
+                    <Printer className="h-4 w-4 text-[#790D26]" />
+                  </Button>
                   {!p.is_reversed && (
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
                       disabled={isPending}
-                      onClick={() => handleReverse(p)}
+                      onClick={() => {
+                        setReversing(p);
+                        setReversalReason("");
+                      }}
                       aria-label={`Reverse ${p.payment_number}`}
+                      title="Reverse Payment"
                     >
-                      <RotateCcw className="h-4 w-4 text-amber-700" />
+                      <RotateCcw className="h-4 w-4 text-[#D97706]" />
                     </Button>
                   )}
                 </div>
@@ -244,6 +326,67 @@ export function PaymentsClient({
           ))}
         </div>
       )}
+
+      <Pagination
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={filtered.length}
+        onPageChange={setPage}
+      />
+
+      <Modal
+        open={Boolean(reversing)}
+        onClose={() => setReversing(null)}
+        title={`Reverse ${reversing?.payment_number ?? "Payment"}`}
+        subtitle="Restores open invoice/purchase balances"
+        maxWidth="sm"
+      >
+        <form onSubmit={handleConfirmReverse} className="space-y-4">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-[#6B7280]">
+              Reversal Reason *
+            </label>
+            <Input
+              required
+              minLength={2}
+              value={reversalReason}
+              onChange={(e) => setReversalReason(e.target.value)}
+              placeholder="e.g. Cheque bounced / wrong entry"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setReversing(null)}
+              disabled={isPending}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" disabled={isPending}>
+              {isPending ? "Reversing..." : "Confirm Reversal"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <PrintDocumentModal
+        open={Boolean(printingPayment)}
+        onClose={() => setPrintingPayment(null)}
+        title={`Payment Receipt — ${printingPayment?.payment_number ?? ""}`}
+        defaultLayout={settings?.print_layout ?? "a4"}
+      >
+        {(layout) =>
+          printingPayment ? (
+            <PaymentReceiptDocument
+              payment={printingPayment}
+              partyName={printingPayment.party_name}
+              settings={settings}
+              layout={layout}
+            />
+          ) : null
+        }
+      </PrintDocumentModal>
     </div>
   );
 }

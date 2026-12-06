@@ -21,6 +21,14 @@ const paymentSchema = z.object({
   notes: z.string().trim().optional(),
 });
 
+const ALLOWED_PROOF_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "application/pdf",
+]);
+const MAX_PROOF_BYTES = 5 * 1024 * 1024; // 5 MB
+
 export async function recordPaymentAction(
   formData: FormData
 ): Promise<ActionResult> {
@@ -43,6 +51,22 @@ export async function recordPaymentAction(
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Invalid payment data.",
     };
+  }
+
+  const proofFile = formData.get("proof_file");
+  if (proofFile instanceof File && proofFile.size > 0) {
+    if (!ALLOWED_PROOF_TYPES.has(proofFile.type)) {
+      return {
+        ok: false,
+        error: "Payment proof must be a JPG, PNG, or PDF file.",
+      };
+    }
+    if (proofFile.size > MAX_PROOF_BYTES) {
+      return {
+        ok: false,
+        error: "Payment proof file size must be 5 MB or less.",
+      };
+    }
   }
 
   const d = parsed.data;
@@ -69,6 +93,31 @@ export async function recordPaymentAction(
 
   if (payErr || !payment) {
     return { ok: false, error: payErr?.message ?? "Failed to record payment." };
+  }
+
+  // Optional proof upload to private storage bucket
+  if (proofFile instanceof File && proofFile.size > 0) {
+    const ext = proofFile.name.split(".").pop()?.toLowerCase() || "bin";
+    const safePath = `${d.party_type}/${payment.id}/${Date.now()}.${ext}`;
+    const { error: uploadErr } = await ctx.supabase.storage
+      .from("payment-proofs")
+      .upload(safePath, proofFile, {
+        contentType: proofFile.type,
+        upsert: false,
+      });
+
+    if (!uploadErr) {
+      await ctx.supabase.from("payment_proofs").insert({
+        payment_id: payment.id,
+        file_path: safePath,
+        file_name: proofFile.name,
+        mime_type: proofFile.type,
+        file_size_bytes: proofFile.size,
+        status: "verified",
+        reviewed_by: ctx.adminId,
+        reviewed_at: new Date().toISOString(),
+      });
+    }
   }
 
   // FIFO allocation to open invoices/bills

@@ -4,14 +4,23 @@ import {
   type LedgerParty,
   type LedgerTransaction,
 } from "@/components/erp/PartyLedgerClient";
+import type { BusinessSettings } from "@/types/database";
 
-export default async function CustomerLedgerPage() {
+interface CustomerLedgerPageProps {
+  searchParams: Promise<{ partyId?: string }>;
+}
+
+export default async function CustomerLedgerPage({
+  searchParams,
+}: CustomerLedgerPageProps) {
+  const params = await searchParams;
   let parties: LedgerParty[] = [];
   let transactions: LedgerTransaction[] = [];
+  let settings: Partial<BusinessSettings> | null = null;
 
   if (isSupabaseConfigured()) {
     const supabase = await createClient();
-    const [custRes, salesRes, payRes] = await Promise.all([
+    const [custRes, salesRes, payRes, settingsRes] = await Promise.all([
       supabase
         .from("customers")
         .select("id, customer_code, name, opening_balance")
@@ -26,6 +35,7 @@ export default async function CustomerLedgerPage() {
         .select("id, customer_id, payment_date, created_at, payment_number, payment_mode, amount")
         .eq("party_type", "customer")
         .eq("is_reversed", false),
+      supabase.from("business_settings").select("*").limit(1).maybeSingle(),
     ]);
 
     parties = (custRes.data ?? []).map((c) => ({
@@ -60,6 +70,7 @@ export default async function CustomerLedgerPage() {
       }));
 
     transactions = [...saleTx, ...payTx];
+    settings = (settingsRes.data ?? null) as Partial<BusinessSettings> | null;
   }
 
   return (
@@ -71,6 +82,8 @@ export default async function CustomerLedgerPage() {
       creditLabel="Collections"
       parties={parties}
       transactions={transactions}
+      initialPartyId={params.partyId}
+      settings={settings}
     />
   );
 }

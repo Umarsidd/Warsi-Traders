@@ -24,10 +24,15 @@ const changePasswordSchema = z
     message: "Passwords do not match.",
     path: ["confirmPassword"],
   })
-  .refine((data) => data.newPassword !== "Admin@123", {
-    message: "Please choose a new password different from the temporary initial password.",
-    path: ["newPassword"],
-  });
+  .refine(
+    (data) =>
+      data.newPassword !== "Admin@123" &&
+      data.newPassword !== "WarsiAdmin#2026",
+    {
+      message: "Please choose a new password different from the temporary initial password.",
+      path: ["newPassword"],
+    }
+  );
 
 export interface ChangePasswordState {
   error?: string;

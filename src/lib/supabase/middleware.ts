@@ -1,3 +1,4 @@
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 function applyNoCacheHeaders(response: NextResponse): NextResponse {
@@ -11,13 +12,11 @@ function applyNoCacheHeaders(response: NextResponse): NextResponse {
 }
 
 export async function updateSession(request: NextRequest) {
-  // Login & auth redirects temporarily commented out for manual feature testing
-  /*
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !anonKey || url.includes("your-project-id")) {
-    return NextResponse.next({ request });
+    return applyNoCacheHeaders(NextResponse.next({ request }));
   }
 
   let supabaseResponse = NextResponse.next({ request });
@@ -50,6 +49,7 @@ export async function updateSession(request: NextRequest) {
     request.method === "POST" && request.headers.has("next-action");
   const isPublicRoute =
     pathname.startsWith("/login") ||
+    pathname.startsWith("/auth/callback") ||
     pathname.startsWith("/manifest.json") ||
     pathname.startsWith("/icons/");
 
@@ -69,7 +69,11 @@ export async function updateSession(request: NextRequest) {
     const mustChangePassword =
       user.user_metadata?.must_change_password === true;
 
-    if (mustChangePassword && !pathname.startsWith("/change-password")) {
+    if (
+      mustChangePassword &&
+      !pathname.startsWith("/change-password") &&
+      !pathname.startsWith("/auth/callback")
+    ) {
       const changeUrl = request.nextUrl.clone();
       changeUrl.pathname = "/change-password";
       return applyNoCacheHeaders(NextResponse.redirect(changeUrl));
@@ -87,6 +91,4 @@ export async function updateSession(request: NextRequest) {
   }
 
   return supabaseResponse;
-  */
-  return applyNoCacheHeaders(NextResponse.next({ request }));
 }

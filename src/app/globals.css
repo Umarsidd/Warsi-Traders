@@ -2,26 +2,28 @@
 
 @theme {
   --color-burgundy: #790D26;
-  --color-burgundy-dark: #5E0A1D;
+  --color-burgundy-dark: #57091C;
   --color-burgundy-light: #9A1B38;
   --color-cream: #FFF9F1;
-  --color-canvas: #F7F5F2;
+  --color-canvas: #F7F8FA;
+  --color-surface: #FFFFFF;
+  --color-border: #E5E7EB;
+  --color-text: #202124;
+  --color-text-secondary: #6B7280;
   --color-success: #15803D;
   --color-danger: #DC2626;
   --color-warning: #D97706;
-  --color-charcoal: #1C1917;
 }
 
 @layer base {
   html,
   body {
-    background-color: #F7F5F2;
-    color: #1C1917;
+    background-color: #F7F8FA;
+    color: #202124;
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Ensure numeric inputs and financial tables align cleanly */
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
@@ -34,4 +36,39 @@
 
 .pt-safe {
   padding-top: env(safe-area-inset-top);
+}
+
+/* Clean print rules for A4 & 80mm compact receipts */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+
+  .no-print,
+  nav,
+  aside,
+  header:not(.print-visible) {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-container {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .print-compact {
+    width: 80mm !important;
+    max-width: 80mm !important;
+    margin: 0 auto !important;
+    font-size: 11px !important;
+  }
 }

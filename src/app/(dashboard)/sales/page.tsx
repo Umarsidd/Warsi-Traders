@@ -1,6 +1,6 @@
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { todayISO } from "@/lib/erp/helpers";
-import type { Customer, Sale } from "@/types/database";
+import type { BusinessSettings, Customer, Sale } from "@/types/database";
 import { SalesClient, type SaleWithCustomer } from "./SalesClient";
 
 export default async function SalesPage() {
@@ -9,6 +9,7 @@ export default async function SalesPage() {
   let latestRate: number | null = null;
   let availableStockKg = 0;
   let allowNegativeStockOverride = false;
+  let settings: Partial<BusinessSettings> | null = null;
 
   if (isSupabaseConfigured()) {
     const supabase = await createClient();
@@ -37,11 +38,7 @@ export default async function SalesPage() {
           .from("inventory_batches")
           .select("remaining_quantity_kg")
           .gt("remaining_quantity_kg", 0),
-        supabase
-          .from("business_settings")
-          .select("allow_negative_stock_override")
-          .limit(1)
-          .maybeSingle(),
+        supabase.from("business_settings").select("*").limit(1).maybeSingle(),
       ]);
 
     sales = (salesRes.data ?? []).map((row) => {
@@ -57,9 +54,8 @@ export default async function SalesPage() {
       (sum, b) => sum + Number(b.remaining_quantity_kg),
       0
     );
-    allowNegativeStockOverride = Boolean(
-      settingsRes.data?.allow_negative_stock_override
-    );
+    settings = (settingsRes.data ?? null) as Partial<BusinessSettings> | null;
+    allowNegativeStockOverride = Boolean(settings?.allow_negative_stock_override);
   }
 
   return (
@@ -70,6 +66,7 @@ export default async function SalesPage() {
       latestRate={latestRate}
       availableStockKg={availableStockKg}
       allowNegativeStockOverride={allowNegativeStockOverride}
+      settings={settings}
     />
   );
 }

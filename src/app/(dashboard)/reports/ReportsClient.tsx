@@ -1,6 +1,6 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface ExportRow {
@@ -18,7 +18,10 @@ export function ReportsExportButton({
   function handleDownload() {
     const csv = [
       "Metric,Value",
-      ...rows.map((r) => `"${r.metric.replace(/"/g, '""')}","${r.value.replace(/"/g, '""')}"`),
+      ...rows.map(
+        (r) =>
+          `"${r.metric.replace(/"/g, '""')}","${r.value.replace(/"/g, '""')}"`
+      ),
     ].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -30,9 +33,15 @@ export function ReportsExportButton({
   }
 
   return (
-    <Button type="button" variant="secondary" onClick={handleDownload}>
-      <Download className="h-4 w-4" />
-      Export CSV
-    </Button>
+    <div className="no-print flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" onClick={() => window.print()}>
+        <Printer className="h-4 w-4" />
+        Print / PDF
+      </Button>
+      <Button type="button" variant="secondary" onClick={handleDownload}>
+        <Download className="h-4 w-4" />
+        Export CSV
+      </Button>
+    </div>
   );
 }

@@ -24,6 +24,17 @@ export interface BusinessSettings {
   receipt_footer: string | null;
   currency_symbol: string;
   allow_negative_stock_override: boolean;
+  date_format?: string;
+  weight_unit?: string;
+  decimal_precision?: number;
+  default_selling_pct?: number;
+  receipt_header?: string | null;
+  receipt_number_prefix?: string;
+  print_layout?: "a4" | "compact";
+  stock_warning_threshold_kg?: number;
+  costing_method?: "fifo";
+  sidebar_collapsed_default?: boolean;
+  compact_mode?: boolean;
 }
 
 export interface Customer {

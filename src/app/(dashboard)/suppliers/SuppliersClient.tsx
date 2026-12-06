@@ -1,12 +1,31 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Building2, Edit2, Plus, Search, X } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState, useTransition } from "react";
+import {
+  Building2,
+  Edit2,
+  Eye,
+  FileSpreadsheet,
+  Plus,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SearchBar } from "@/components/ui/SearchBar";
+import { FilterPanel } from "@/components/ui/FilterPanel";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog";
+import { Pagination } from "@/components/ui/Pagination";
+import {
+  ToastNotification,
+  type ToastMessage,
+} from "@/components/ui/ToastNotification";
 import { formatINR } from "@/lib/utils";
 import type { Supplier } from "@/types/database";
 import { saveSupplierAction, toggleSupplierStatusAction } from "./actions";
@@ -15,23 +34,36 @@ interface SuppliersClientProps {
   suppliers: Supplier[];
 }
 
+const PAGE_SIZE = 12;
+
 export function SuppliersClient({ suppliers }: SuppliersClientProps) {
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [page, setPage] = useState(1);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Supplier | null>(null);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [viewing, setViewing] = useState<Supplier | null>(null);
+  const [confirmToggle, setConfirmToggle] = useState<Supplier | null>(null);
+  const [feedback, setFeedback] = useState<ToastMessage | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const filtered = suppliers.filter((s) => {
+  const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      s.company_name.toLowerCase().includes(q) ||
-      s.supplier_code.toLowerCase().includes(q) ||
-      s.mobile.toLowerCase().includes(q) ||
-      (s.contact_person ?? "").toLowerCase().includes(q)
-    );
-  });
+    return suppliers.filter((s) => {
+      if (statusFilter !== "all" && s.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        s.company_name.toLowerCase().includes(q) ||
+        s.supplier_code.toLowerCase().includes(q) ||
+        s.mobile.toLowerCase().includes(q) ||
+        (s.contact_person ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [suppliers, search, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   function openNew() {
     setEditing(null);
@@ -59,7 +91,9 @@ export function SuppliersClient({ suppliers }: SuppliersClientProps) {
     });
   }
 
-  function handleToggle(s: Supplier) {
+  function handleConfirmToggle() {
+    if (!confirmToggle) return;
+    const s = confirmToggle;
     const next = s.status === "active" ? "inactive" : "active";
     startTransition(async () => {
       const res = await toggleSupplierStatusAction(s.id, next);
@@ -68,37 +102,25 @@ export function SuppliersClient({ suppliers }: SuppliersClientProps) {
           ? { type: "ok", text: res.message ?? "Updated." }
           : { type: "err", text: res.error ?? "Failed to update status." }
       );
+      setConfirmToggle(null);
     });
   }
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-extrabold tracking-tight text-stone-900 sm:text-2xl">
-            Suppliers / Companies
-          </h2>
-          <p className="text-xs text-stone-500 sm:text-sm">
-            Manage poultry farm suppliers, contacts, GSTIN, and opening balances
-          </p>
-        </div>
-        <Button onClick={openNew}>
-          <Plus className="h-4 w-4" />
-          Add Supplier
-        </Button>
-      </div>
+      <PageHeader
+        title="Suppliers / Companies"
+        subtitle="Manage poultry farm suppliers, contacts, GSTIN, and opening balances"
+        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Suppliers" }]}
+        actions={
+          <Button onClick={openNew}>
+            <Plus className="h-4 w-4" />
+            Add Supplier
+          </Button>
+        }
+      />
 
-      {feedback && (
-        <div
-          className={`rounded-xl border px-4 py-3 text-sm font-medium ${
-            feedback.type === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-red-200 bg-red-50 text-red-800"
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
+      <ToastNotification toast={feedback} onDismiss={() => setFeedback(null)} />
 
       {showForm && (
         <Card className="border-[#790D26]/25">
@@ -118,7 +140,7 @@ export function SuppliersClient({ suppliers }: SuppliersClientProps) {
             <form action={handleSubmit} className="grid gap-3 sm:grid-cols-2">
               {editing && <input type="hidden" name="id" value={editing.id} />}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">
+                <label className="text-xs font-semibold text-[#6B7280]">
                   Company Name *
                 </label>
                 <Input
@@ -129,54 +151,59 @@ export function SuppliersClient({ suppliers }: SuppliersClientProps) {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">
+                <label className="text-xs font-semibold text-[#6B7280]">
                   Contact Person
                 </label>
                 <Input
                   name="contact_person"
                   defaultValue={editing?.contact_person ?? ""}
-                  placeholder="Optional"
+                  placeholder="Manager name"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">
+                <label className="text-xs font-semibold text-[#6B7280]">
                   Mobile Number *
                 </label>
                 <Input
                   name="mobile"
+                  type="tel"
+                  inputMode="tel"
                   required
                   defaultValue={editing?.mobile ?? ""}
-                  placeholder="10-digit mobile"
+                  placeholder="9876543210"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">
+                <label className="text-xs font-semibold text-[#6B7280]">
+                  GSTIN (Optional)
+                </label>
+                <Input
+                  name="gstin"
+                  defaultValue={editing?.gstin ?? ""}
+                  placeholder="27ABCDE1234F1Z5"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#6B7280]">
                   Opening Balance (₹)
                 </label>
                 <Input
                   name="opening_balance"
                   type="number"
                   step="0.01"
+                  inputMode="decimal"
                   defaultValue={editing?.opening_balance ?? 0}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">GSTIN</label>
-                <Input
-                  name="gstin"
-                  defaultValue={editing?.gstin ?? ""}
-                  placeholder="Optional"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-stone-600">Status</label>
+                <label className="text-xs font-semibold text-[#6B7280]">Status</label>
                 <Select name="status" defaultValue={editing?.status ?? "active"}>
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
                 </Select>
               </div>
               <div className="space-y-1 sm:col-span-2">
-                <label className="text-xs font-semibold text-stone-600">Address</label>
+                <label className="text-xs font-semibold text-[#6B7280]">Address</label>
                 <Input
                   name="address"
                   defaultValue={editing?.address ?? ""}
@@ -184,15 +211,19 @@ export function SuppliersClient({ suppliers }: SuppliersClientProps) {
                 />
               </div>
               <div className="space-y-1 sm:col-span-2">
-                <label className="text-xs font-semibold text-stone-600">Notes</label>
+                <label className="text-xs font-semibold text-[#6B7280]">Notes</label>
                 <Input
                   name="notes"
                   defaultValue={editing?.notes ?? ""}
-                  placeholder="Optional notes"
+                  placeholder="Payment terms or remarks"
                 />
               </div>
-              <div className="flex justify-end gap-2 sm:col-span-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setShowForm(false)}>
+              <div className="flex justify-end gap-2 pt-2 sm:col-span-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowForm(false)}
+                >
                   Cancel
                 </Button>
                 <Button type="submit" disabled={isPending}>
@@ -204,82 +235,190 @@ export function SuppliersClient({ suppliers }: SuppliersClientProps) {
         </Card>
       )}
 
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by company, code, contact, or mobile..."
-          className="pl-10"
-        />
-      </div>
+      <FilterPanel>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <SearchBar
+            value={search}
+            onChange={(val) => {
+              setSearch(val);
+              setPage(1);
+            }}
+            placeholder="Search company, code, or mobile..."
+            className="sm:col-span-2"
+          />
+          <Select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as "all" | "active" | "inactive");
+              setPage(1);
+            }}
+          >
+            <option value="all">All Statuses</option>
+            <option value="active">Active Only</option>
+            <option value="inactive">Inactive Only</option>
+          </Select>
+        </div>
+      </FilterPanel>
 
-      {filtered.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-            <Building2 className="h-8 w-8 text-stone-300" />
-            <p className="text-sm font-semibold text-stone-600">No suppliers found</p>
-            <p className="text-xs text-stone-400">
-              Add your first poultry supplier to record inward purchases.
-            </p>
-          </CardContent>
-        </Card>
+      {paged.length === 0 ? (
+        <EmptyState
+          icon={Building2}
+          title="No suppliers found"
+          description="Try clearing your search or add a new poultry supplier."
+        />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((s) => (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {paged.map((s) => (
             <Card key={s.id}>
-              <CardContent className="p-4 space-y-3">
+              <CardContent className="space-y-3 p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-semibold text-[#790D26]">
-                      {s.supplier_code}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="truncate font-bold text-[#202124]">
+                        {s.company_name}
+                      </h3>
+                      <StatusBadge status={s.status} />
+                    </div>
+                    <p className="text-xs text-[#6B7280]">
+                      {s.supplier_code} • {s.mobile}
                     </p>
-                    <h3 className="text-base font-bold text-stone-900">
-                      {s.company_name}
-                    </h3>
-                    {s.contact_person && (
-                      <p className="text-xs text-stone-500">{s.contact_person}</p>
-                    )}
                   </div>
-                  <Badge variant={s.status === "active" ? "success" : "default"}>
-                    {s.status}
-                  </Badge>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setViewing(s)}
+                      aria-label={`View ${s.company_name}`}
+                    >
+                      <Eye className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => openEdit(s)}
+                      aria-label={`Edit ${s.company_name}`}
+                    >
+                      <Edit2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
-                <div className="space-y-1 text-xs text-stone-600">
-                  <p>Mobile: <span className="font-semibold text-stone-800">{s.mobile}</span></p>
-                  {s.gstin && <p>GSTIN: {s.gstin}</p>}
-                  <p>
-                    Opening Balance:{" "}
-                    <span className="font-semibold text-stone-900">
+
+                {s.address && (
+                  <p className="truncate text-xs text-[#6B7280]">{s.address}</p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-2.5 text-xs">
+                  <span className="text-[#6B7280]">
+                    Opening Bal:{" "}
+                    <strong className="text-[#202124] tabular-nums">
                       {formatINR(s.opening_balance)}
-                    </span>
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 pt-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openEdit(s)}
-                  >
-                    <Edit2 className="h-3.5 w-3.5" />
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={isPending}
-                    onClick={() => handleToggle(s)}
-                  >
-                    {s.status === "active" ? "Deactivate" : "Activate"}
-                  </Button>
+                    </strong>
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <Link
+                      href={`/supplier-ledger?partyId=${s.id}`}
+                      className="inline-flex items-center gap-1 font-semibold text-[#790D26] hover:underline"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                      Ledger
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => setConfirmToggle(s)}
+                      className="font-semibold text-[#6B7280] hover:text-[#790D26] hover:underline"
+                    >
+                      {s.status === "active" ? "Deactivate" : "Activate"}
+                    </button>
+                  </div>
                 </div>
               </CardContent>
             </Card>
           ))}
         </div>
       )}
+
+      <Pagination
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={filtered.length}
+        onPageChange={setPage}
+      />
+
+      {/* View Supplier Modal */}
+      <Modal
+        open={Boolean(viewing)}
+        onClose={() => setViewing(null)}
+        title={viewing?.company_name ?? "Supplier Details"}
+        subtitle={viewing?.supplier_code}
+      >
+        {viewing && (
+          <div className="space-y-3 text-sm">
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#F7F8FA] p-3.5">
+              <div>
+                <p className="text-xs text-[#6B7280]">Contact Person</p>
+                <p className="font-semibold">{viewing.contact_person || "—"}</p>
+              </div>
+              <div>
+                <p className="text-xs text-[#6B7280]">Mobile</p>
+                <p className="font-semibold">{viewing.mobile}</p>
+              </div>
+              <div>
+                <p className="text-xs text-[#6B7280]">GSTIN</p>
+                <p className="font-semibold">{viewing.gstin || "—"}</p>
+              </div>
+              <div>
+                <p className="text-xs text-[#6B7280]">Opening Balance</p>
+                <p className="font-bold tabular-nums">
+                  {formatINR(viewing.opening_balance)}
+                </p>
+              </div>
+            </div>
+            {viewing.address && (
+              <div>
+                <p className="text-xs text-[#6B7280]">Address</p>
+                <p>{viewing.address}</p>
+              </div>
+            )}
+            {viewing.notes && (
+              <div>
+                <p className="text-xs text-[#6B7280]">Notes</p>
+                <p>{viewing.notes}</p>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <Link
+                href={`/supplier-ledger?partyId=${viewing.id}`}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#790D26] px-4 text-xs font-semibold text-white hover:bg-[#57091C]"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                Open Supplier Ledger
+              </Link>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <ConfirmationDialog
+        open={Boolean(confirmToggle)}
+        onClose={() => setConfirmToggle(null)}
+        onConfirm={handleConfirmToggle}
+        loading={isPending}
+        title={
+          confirmToggle?.status === "active"
+            ? "Deactivate Supplier?"
+            : "Activate Supplier?"
+        }
+        description={`Are you sure you want to mark ${confirmToggle?.company_name} as ${
+          confirmToggle?.status === "active" ? "inactive" : "active"
+        }?`}
+        confirmLabel={
+          confirmToggle?.status === "active" ? "Deactivate" : "Activate"
+        }
+        variant={confirmToggle?.status === "active" ? "danger" : "default"}
+      />
     </div>
   );
 }

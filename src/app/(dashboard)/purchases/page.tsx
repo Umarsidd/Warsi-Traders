@@ -1,16 +1,17 @@
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { todayISO } from "@/lib/erp/helpers";
-import type { Purchase, Supplier } from "@/types/database";
+import type { BusinessSettings, Purchase, Supplier } from "@/types/database";
 import { PurchasesClient, type PurchaseWithSupplier } from "./PurchasesClient";
 
 export default async function PurchasesPage() {
   let purchases: PurchaseWithSupplier[] = [];
   let suppliers: Supplier[] = [];
   let latestRate: number | null = null;
+  let settings: Partial<BusinessSettings> | null = null;
 
   if (isSupabaseConfigured()) {
     const supabase = await createClient();
-    const [purchasesRes, suppliersRes, rateRes] = await Promise.all([
+    const [purchasesRes, suppliersRes, rateRes, settingsRes] = await Promise.all([
       supabase
         .from("purchases")
         .select("*, suppliers(company_name)")
@@ -30,6 +31,7 @@ export default async function PurchasesPage() {
         .order("rate_date", { ascending: false })
         .limit(1)
         .maybeSingle(),
+      supabase.from("business_settings").select("*").limit(1).maybeSingle(),
     ]);
 
     purchases = (purchasesRes.data ?? []).map((row) => {
@@ -41,6 +43,7 @@ export default async function PurchasesPage() {
     });
     suppliers = (suppliersRes.data ?? []) as Supplier[];
     latestRate = rateRes.data ? Number(rateRes.data.purchase_rate_per_kg) : null;
+    settings = (settingsRes.data ?? null) as Partial<BusinessSettings> | null;
   }
 
   return (
@@ -49,6 +52,7 @@ export default async function PurchasesPage() {
       suppliers={suppliers}
       today={todayISO()}
       latestRate={latestRate}
+      settings={settings}
     />
   );
 }

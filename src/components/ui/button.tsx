@@ -7,12 +7,12 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-[#790D26] text-white hover:bg-[#5E0A1D] shadow-sm",
+        default: "bg-[#790D26] text-white hover:bg-[#57091C] shadow-sm",
         secondary:
           "bg-[#FFF9F1] text-[#790D26] border border-[#790D26]/20 hover:bg-[#F7ECD9]",
         outline:
-          "border border-stone-300 bg-white text-stone-800 hover:bg-stone-50",
-        ghost: "text-stone-700 hover:bg-stone-100",
+          "border border-[#E5E7EB] bg-white text-[#202124] hover:bg-[#F7F8FA]",
+        ghost: "text-[#6B7280] hover:bg-[#F7F8FA] hover:text-[#202124]",
         danger: "bg-[#DC2626] text-white hover:bg-red-700 shadow-sm",
         success: "bg-[#15803D] text-white hover:bg-green-800 shadow-sm",
       },

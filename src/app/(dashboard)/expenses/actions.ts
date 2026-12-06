@@ -11,6 +11,7 @@ import { roundMoney } from "@/lib/utils";
 import type { ActionResult } from "@/types/database";
 
 const expenseSchema = z.object({
+  id: z.string().uuid().optional(),
   expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Valid date is required"),
   category_id: z.string().uuid("Select an expense category"),
   description: z.string().trim().min(2, "Description is required"),
@@ -19,7 +20,7 @@ const expenseSchema = z.object({
   notes: z.string().trim().optional(),
 });
 
-export async function createExpenseAction(
+export async function saveExpenseAction(
   formData: FormData
 ): Promise<ActionResult> {
   const auth = await requireAdminContext();
@@ -27,6 +28,7 @@ export async function createExpenseAction(
   const { ctx } = auth;
 
   const parsed = expenseSchema.safeParse({
+    id: formData.get("id") || undefined,
     expense_date: formData.get("expense_date"),
     category_id: formData.get("category_id"),
     description: formData.get("description"),
@@ -43,9 +45,37 @@ export async function createExpenseAction(
   }
 
   const d = parsed.data;
-  const expense_number = generateDocNumber("EXP", d.expense_date);
   const amount = roundMoney(d.amount);
 
+  if (d.id) {
+    const { error } = await ctx.supabase
+      .from("expenses")
+      .update({
+        expense_date: d.expense_date,
+        category_id: d.category_id,
+        description: d.description,
+        amount,
+        payment_mode: d.payment_mode,
+        notes: d.notes || null,
+      })
+      .eq("id", d.id);
+
+    if (error) return { ok: false, error: error.message };
+
+    await recordAuditLog(ctx, {
+      action: "update_expense",
+      entityType: "expense",
+      entityId: d.id,
+      newData: { amount, description: d.description, expense_date: d.expense_date },
+    });
+
+    revalidatePath("/expenses");
+    revalidatePath("/profit-loss");
+    revalidatePath("/reports");
+    return { ok: true, message: "Expense updated." };
+  }
+
+  const expense_number = generateDocNumber("EXP", d.expense_date);
   const { data: exp, error } = await ctx.supabase
     .from("expenses")
     .insert({
@@ -74,6 +104,10 @@ export async function createExpenseAction(
   revalidatePath("/profit-loss");
   revalidatePath("/reports");
   return { ok: true, message: `Expense ${expense_number} recorded.` };
+}
+
+export async function createExpenseAction(formData: FormData): Promise<ActionResult> {
+  return saveExpenseAction(formData);
 }
 
 export async function deleteExpenseAction(id: string): Promise<ActionResult> {

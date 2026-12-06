@@ -8,7 +8,7 @@
  *   NEXT_PUBLIC_SUPABASE_URL
  *   SUPABASE_SERVICE_ROLE_KEY
  *   INITIAL_ADMIN_EMAIL     (defaults to admin123@gmail.com)
- *   INITIAL_ADMIN_PASSWORD  (defaults to Admin@123)
+ *   INITIAL_ADMIN_PASSWORD  (defaults to WarsiAdmin#2026)
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -21,7 +21,7 @@ async function main() {
   )
     .trim()
     .toLowerCase();
-  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || "Admin@123";
+  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || "WarsiAdmin#2026";
 
   if (!supabaseUrl || !serviceRoleKey) {
     console.error(
